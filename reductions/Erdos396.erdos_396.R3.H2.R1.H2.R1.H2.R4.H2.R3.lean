@@ -491,4 +491,158 @@ theorem opposite_factors_example :
     (2174281:ℕ)^2 ≤ 2*(553722366478175999 % (2174281:ℕ)^2) ∧
     (350783999:ℕ)^2 ≤ 2*(553722366478175999 % (350783999:ℕ)^2) := by decide
 
+/- Seven-term certificate in the same quadratic family. The five large-prime
+Lucas records and 42 smaller primes below check an independent search result.
+The modular arithmetic and certificate checker adapt @kumagi's #67557.
+All seven factorizations were reconstructed separately by trial division of
+the listed primes and Legendre floor sums at the common endpoint. -/
+namespace SevenTermCertificate
+
+private def erdos396_pm (m a : ℕ) : ℕ → ℕ → ℕ
+  | 0, _ => 1 % m
+  | f + 1, e => if e = 0 then 1 % m else
+      ((erdos396_pm m a f (e / 2)) ^ 2 % m) * (if e % 2 = 1 then a else 1) % m
+
+private lemma erdos396_pm_eq (m a : ℕ) : ∀ f e : ℕ, e < 2 ^ f → erdos396_pm m a f e = a ^ e % m := by
+  intro f
+  induction f with
+  | zero =>
+    intro e he
+    have h0 : e = 0 := by simpa using he
+    subst h0
+    simp [erdos396_pm]
+  | succ f ih =>
+    intro e he
+    have he2 : e / 2 < 2 ^ f := by
+      have : 2 ^ (f + 1) = 2 * 2 ^ f := by ring
+      omega
+    by_cases h0 : e = 0
+    · subst h0
+      simp [erdos396_pm]
+    · have hstep : erdos396_pm m a (f + 1) e =
+          ((erdos396_pm m a f (e / 2)) ^ 2 % m) * (if e % 2 = 1 then a else 1) % m := by
+        simp [erdos396_pm, h0]
+      rw [hstep, ih _ he2, ← Nat.pow_mod]
+      by_cases h1 : e % 2 = 1
+      · have hk : e = 2 * (e / 2) + 1 := by omega
+        rw [if_pos h1, Nat.mod_mul_mod]
+        conv_rhs => rw [hk, pow_succ, pow_mul']
+      · have hk : e = 2 * (e / 2) := by omega
+        rw [if_neg h1, mul_one, Nat.mod_mod]
+        conv_rhs => rw [hk, pow_mul']
+
+private lemma erdos396_lucas (p a : ℕ) (hp1 : 1 < p) (hp2 : p - 1 < 2 ^ 64)
+    (ha : erdos396_pm p a 64 (p - 1) = 1)
+    (hd : ∀ q : ℕ, q.Prime → q ∣ p - 1 → erdos396_pm p a 64 ((p - 1) / q) ≠ 1) : p.Prime := by
+  have h1 : (1 : ℕ) % p = 1 := Nat.mod_eq_of_lt hp1
+  refine lucas_primality p (a : ZMod p) ?_ ?_
+  · have h : ((a ^ (p - 1) : ℕ) : ZMod p) = ((1 : ℕ) : ZMod p) := by
+      rw [ZMod.natCast_eq_natCast_iff', ← erdos396_pm_eq p a 64 (p - 1) hp2, ha, h1]
+    simpa using h
+  · intro q hq hqd h
+    apply hd q hq hqd
+    have h3 : ((a ^ ((p - 1) / q) : ℕ) : ZMod p) = ((1 : ℕ) : ZMod p) := by simpa using h
+    rw [ZMod.natCast_eq_natCast_iff', h1] at h3
+    rw [erdos396_pm_eq p a 64 _ (lt_of_le_of_lt (Nat.div_le_self _ _) hp2), h3]
+
+
+private def smallPrimes : List ℕ := [2, 3, 5, 7, 11, 13, 17, 19, 37, 41, 43, 47, 59, 61, 73, 181, 271, 277, 331, 359, 1069, 1499, 2707, 7823, 13831, 14897, 47581, 109001, 378439, 496997, 704833, 1026847, 1187587, 1213879, 5023309, 5510177, 6879469, 11053517, 34676561, 42426893, 79936453, 181161611]
+
+set_option maxRecDepth 50000 in
+private theorem smallPrimes_prime : ∀ p ∈ smallPrimes, p.Prime := by
+  simp only [smallPrimes,List.forall_mem_cons,List.not_mem_nil,false_implies,implies_true,and_true]
+  repeat' apply And.intro
+  all_goals norm_num
+
+private def lucasRows : List (ℕ × ℕ × List (ℕ × ℕ)) :=
+  [(3899183773,37,[(2,2), (3,1), (11,1), (271,1), (109001,1)]),
+   (19663697213,2,[(2,2), (37,4), (43,1), (61,1)]),
+   (33983029781,2,[(2,2), (5,1), (7,2), (34676561,1)]),
+   (67695915323,2,[(2,1), (7,1), (17,1), (277,1), (1026847,1)]),
+   (228078269779,2,[(2,1), (3,1), (19,1), (181,1), (11053517,1)])]
+
+private def factorProduct (factors : List (ℕ × ℕ)) : ℕ :=
+  (factors.map fun (p, e) => p^e).prod
+
+private def lucasCheck (known : List ℕ) (p a : ℕ) (factors : List (ℕ × ℕ)) : Bool :=
+  decide (1 < p ∧ p - 1 < 2 ^ 64 ∧ p - 1 = factorProduct factors ∧
+    erdos396_pm p a 64 (p - 1) = 1) &&
+  factors.all (fun (q, _) => decide (q ∈ known ∧ erdos396_pm p a 64 ((p - 1) / q) ≠ 1))
+
+private theorem lucasCheck_prime {known : List ℕ} (hk : ∀ p ∈ known, p.Prime)
+    {p a : ℕ} {factors : List (ℕ × ℕ)} (h : lucasCheck known p a factors = true) : p.Prime := by
+  obtain ⟨conditions, tests⟩ := Bool.and_eq_true_iff.mp h
+  obtain ⟨hp, size, factor, full⟩ := of_decide_eq_true conditions
+  refine erdos396_lucas p a hp size full (fun q hq hdiv => ?_)
+  rw [factor] at hdiv
+  obtain ⟨_, hm, hd⟩ := (Prime.dvd_prod_iff hq.prime).mp hdiv
+  obtain ⟨⟨r, e⟩, hr, rfl⟩ := List.mem_map.mp hm
+  obtain ⟨mem, remainder⟩ := of_decide_eq_true (List.all_eq_true.mp tests (r, e) hr)
+  obtain rfl := (Nat.prime_dvd_prime_iff_eq hq (hk r mem)).mp (hq.dvd_of_dvd_pow hd)
+  exact remainder
+
+private def extendPrimes (known : List ℕ) : List (ℕ × ℕ × List (ℕ × ℕ)) → List ℕ
+  | [] => known
+  | (p, a, factors) :: rest =>
+    extendPrimes (if lucasCheck known p a factors then p :: known else known) rest
+
+private theorem extendPrimes_prime (rows : List (ℕ × ℕ × List (ℕ × ℕ))) (known : List ℕ)
+    (hk : ∀ p ∈ known, p.Prime) : ∀ p ∈ extendPrimes known rows, p.Prime := by
+  induction rows generalizing known with
+  | nil => exact hk
+  | cons row rest ih =>
+    obtain ⟨p, a, factors⟩ := row
+    unfold extendPrimes
+    apply ih
+    split
+    · intro q hq
+      rcases List.mem_cons.mp hq with rfl | hq
+      · exact lucasCheck_prime hk ‹_›
+      · exact hk q hq
+    · exact hk
+
+
+private def N : ℕ := 3485171451563227393228799
+private def factors : List (ℕ × ℕ) := [(2,4), (3,2), (5,1), (7,1), (13,1), (17,1), (19,1), (41,1), (47,1), (59,1), (73,1), (331,1), (359,1), (1069,1), (1499,1), (2707,1), (7823,1), (13831,1), (14897,1), (47581,1), (378439,1), (496997,1), (704833,1), (1187587,1), (1213879,1), (5023309,1), (5510177,1), (6879469,1), (42426893,1), (79936453,1), (181161611,1), (3899183773,1), (19663697213,1), (33983029781,1), (67695915323,1), (228078269779,1)]
+private def rowCheck (pe : ℕ × ℕ) : Bool := decide
+  (pe.1 ∈ extendPrimes smallPrimes lucasRows ∧ ¬ pe.1^(pe.2+1) ∣ N.descFactorial 7 ∧
+    pe.2 ≤ ((Ico 1 (Nat.log pe.1 (N+N)+1)).filter fun j =>
+      pe.1^j≤N%pe.1^j+N%pe.1^j).card)
+set_option maxRecDepth 40000 in
+set_option maxHeartbeats 2000000 in
+private theorem checked : factors.all rowCheck = true := by decide +kernel
+
+private theorem seven_term_witness :
+    (3485171451563227393228799 : ℕ).descFactorial 7 ∣ (3485171451563227393228799 : ℕ).centralBinom := by
+  change N.descFactorial 7 ∣ N.centralBinom
+  have pos : N.descFactorial 7 ≠ 0 := by decide +kernel
+  have eq : N.descFactorial 7 = factorProduct factors := by decide +kernel
+  rw [←Nat.factorization_prime_le_iff_dvd pos (Nat.centralBinom_pos N).ne']
+  intro p hp
+  by_cases hd : p∣N.descFactorial 7
+  · rw [eq] at hd
+    obtain ⟨_,mem,div⟩ := (Prime.dvd_prod_iff hp.prime).mp hd
+    obtain ⟨⟨q,e⟩,mq,rfl⟩ := List.mem_map.mp mem
+    obtain ⟨good,top,carry⟩ := of_decide_eq_true (List.all_eq_true.mp checked (q,e) mq)
+    have qp := extendPrimes_prime lucasRows smallPrimes smallPrimes_prime q good
+    obtain rfl := (Nat.prime_dvd_prime_iff_eq hp qp).mp (hp.dvd_of_dvd_pow div)
+    have bound : (N.descFactorial 7).factorization p ≤ e := by
+      by_contra! high
+      exact top ((hp.pow_dvd_iff_le_factorization pos).2 (by omega))
+    rw [valuation hp (Nat.log p (N+N)+1) (Nat.lt_succ_self _)]
+    exact bound.trans carry
+  · rw [Nat.factorization_eq_zero_of_not_dvd hd]
+    exact Nat.zero_le _
+
+
+/-- The aligned parameter t=(7!)²·51968 gives seven simultaneous factors,
+all dividing the binomial at their common endpoint. -/
+theorem aligned_seven_term_window :
+    let t : ℕ := 1320070348800
+    let n : ℕ := 3485171451563227393228799
+    (7:ℕ).factorial^2 ∣ t ∧ n=t*(2*t+1)-1 ∧ n.descFactorial 7 ∣ n.centralBinom :=
+  ⟨by decide,by decide,seven_term_witness⟩
+
+end SevenTermCertificate
+
 end OMA.R_Erdos396_erdos_396_R3_H2_R1_H2_R1_H2_R4_H2_R3
