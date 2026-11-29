@@ -645,4 +645,241 @@ theorem aligned_seven_term_window :
 
 end SevenTermCertificate
 
+/- The middle-digit propagation mechanism is classical Kummer arithmetic
+and also occurs in finite-state descriptions such as S M Nazmuz Sakib,
+DOI 10.33774/coe-2026-1w9zm. The result below adds arbitrary alignment
+and multiplicity on this specific quadratic family. It distinguishes the
+pointwise high-digit sufficient test in @parker-spec's #90190, H4; a
+locally failing high-digit predicate does not disprove its existence claim. -/
+namespace TriangularDigitGap396
+open Finset
+
+private lemma odd_multiple_remainder {n q h r : ℕ} (qp : 0<q) (low : r<q)
+    (eq : 2*n=(2*h+1)*q+r) :
+    n/q=h ∧ 2*(n%q)=q+r := by
+  have bot : h≤n/q := (Nat.le_div_iff_mul_le qp).2 (by nlinarith only [eq,Nat.zero_le q,Nat.zero_le r])
+  have top : n/q<h+1 := (Nat.div_lt_iff_lt_mul qp).2 (by nlinarith only [eq,low])
+  have div : n/q=h := by omega
+  have decomp := Nat.mod_add_div n q
+  rw [div] at decomp
+  exact ⟨div,by nlinarith only [eq,decomp]⟩
+
+private lemma odd_power {p : ℕ} (odd : p%2=1) (k : ℕ) : p^k%2=1 := by
+  induction k with
+  | zero => simp
+  | succ k ih => simp [pow_succ,Nat.mul_mod,odd,ih]
+
+/-- In this two-term expansion a single strictly high digit starts a run of
+v carries. The other v-1 digits in the run are exactly the middle digit. -/
+theorem one_digit_many_carries {n p v A B : ℕ} (hp : p.Prime) (odd : 2<p) (vp : 0<v)
+    (ao : A%2=1) (ab : A<p) (bb : B<p) (bp : 0<B)
+    (eq : 2*n=A*p^(2*v)+B*p^v) :
+    (∀ j : ℕ, p≤2*((n/p^j)%p) ↔ j=v) ∧
+    (∀ j : ℕ, p^j≤2*(n%p^j) ↔ v<j ∧ j≤2*v) := by
+  have cp : p.Coprime 2 := hp.coprime_iff_not_dvd.mpr (fun h => (not_le_of_gt odd) (Nat.le_of_dvd (by decide : 0<2) h))
+  have po : p%2=1 := by
+    by_contra! no
+    exact (Nat.prime_two.coprime_iff_not_dvd.mp cp.symm) (Nat.dvd_of_mod_eq_zero (by omega))
+  have pv := pow_pos hp.pos v
+  have dv : p^v∣n := by
+    apply (cp.pow_left v).dvd_of_dvd_mul_left
+    rw [eq]
+    apply dvd_add
+    · exact dvd_mul_of_dvd_right (pow_dvd_pow p (by omega : v≤2*v)) _
+    · exact dvd_mul_left _ _
+  have residue (j : ℕ) (vj : v<j) (jt : j≤2*v) :
+      2*(n%p^j)=p^j+B*p^v := by
+    let C:=A*p^(2*v-j)
+    have co : C%2=1 := by dsimp [C]; simp [Nat.mul_mod,ao,odd_power po]
+    let h:=C/2
+    have ch : C=2*h+1 := by
+      have := Nat.mod_add_div C 2
+      dsimp [h];omega
+    have prod : C*p^j=A*p^(2*v) := by
+      dsimp [C];rw [Nat.mul_assoc,←pow_add,Nat.sub_add_cancel jt]
+    have lower : B*p^v < p^j := calc
+      _ < p*p^v := Nat.mul_lt_mul_of_pos_right bb pv
+      _ = p^(v+1) := (pow_succ' ..).symm
+      _ ≤ _ := Nat.pow_le_pow_right hp.pos (by omega)
+    apply (odd_multiple_remainder (h:=h) (pow_pos hp.pos j) lower _).2
+    rw [←ch,prod];exact eq
+  have lowDigits (j : ℕ) (jv : j<v) : (n/p^j)%p=0 := by
+    rw [←Nat.mod_mul_right_div_self,←pow_succ,Nat.mod_eq_zero_of_dvd
+      ((pow_dvd_pow p (by omega : j+1≤v)).trans dv),Nat.zero_div]
+  have outside : 2*n<p^(2*v+1) := by
+    have rb : B*p^v < p^(2*v) := calc
+      _ < p*p^v := Nat.mul_lt_mul_of_pos_right bb pv
+      _ = p^(v+1) := (pow_succ' ..).symm
+      _ ≤ _ := Nat.pow_le_pow_right hp.pos (by omega)
+    have m := Nat.mul_le_mul_right (p^(2*v)) (show A+1≤p by omega)
+    rw [pow_succ']; nlinarith only [eq,rb,m]
+  have above (j : ℕ) (high : 2*v≤j) : 2*((n/p^j)%p)<p := by
+    have atTop := residue (2*v) (by omega) le_rfl
+    have decomp := Nat.mod_add_div n (p^(2*v))
+    have cast : 2*(n/p^(2*v))=A-1 := by
+      apply Nat.eq_sub_of_add_eq
+      apply Nat.eq_of_mul_eq_mul_left (pow_pos hp.pos (2*v))
+      nlinarith only [eq,atTop,decomp]
+    have mono := Nat.div_le_div_left (a:=n) (Nat.pow_le_pow_right hp.pos high) (pow_pos hp.pos (2*v))
+    have modl := Nat.mod_le (n/p^j) p
+    omega
+  have middle (j : ℕ) (vj : v<j) (jt : j<2*v) :
+      2*((n/p^j)%p)+1=p := by
+    have a:=residue j vj jt.le
+    have b:=residue (j+1) (by omega) jt
+    rw [pow_succ,Nat.mod_mul] at b
+    apply Nat.eq_of_mul_eq_mul_left (pow_pos hp.pos j)
+    nlinarith only [a,b]
+  have start : 2*((n/p^v)%p)=p+B := by
+    have a:=residue (v+1) (by omega) (by omega)
+    rw [pow_succ,Nat.mod_mul,Nat.mod_eq_zero_of_dvd dv,zero_add] at a
+    apply Nat.eq_of_mul_eq_mul_left pv
+    nlinarith only [a]
+  constructor
+  · intro j
+    constructor
+    · intro high
+      by_contra! neq
+      rcases lt_or_gt_of_ne neq with lo|hi
+      · rw [lowDigits j lo] at high;omega
+      · by_cases top : 2*v≤j
+        · exact (not_le_of_gt (above j top)) high
+        · have := middle j hi (by omega);omega
+    · rintro rfl;omega
+  · intro j
+    constructor
+    · intro carry
+      by_cases jv : j≤v
+      · rw [Nat.mod_eq_zero_of_dvd ((pow_dvd_pow p jv).trans dv)] at carry
+        have pos := pow_pos hp.pos j
+        omega
+      have jt : j≤2*v := by
+        by_contra! far
+        have pp := Nat.pow_le_pow_right hp.pos (show 2*v+1≤j by omega)
+        have le := Nat.mod_le n (p^j)
+        omega
+      exact ⟨by omega,jt⟩
+    · rintro ⟨a,b⟩
+      rw [residue j a b];omega
+
+
+/-- For any alignment, depth and lower bound on p, the quadratic family
+contains a site of exact valuation v whose entire local demand is paid by
+v carries although just one digit lies in the upper half. This is a local
+separation; it makes no demand assertion about the other window sites. -/
+theorem arbitrarily_large_aligned_separation (M v P : ℕ) (mp : 0<M) (vp : 0<v) :
+    ∃ p>P, p.Prime ∧ ∃ t : ℕ, 0<t ∧ M∣t ∧
+      let n:=t*(2*t+1)-1
+      n.factorization p=v ∧ n.centralBinom.factorization p=v ∧
+        ((range (Nat.log p n+1)).filter fun j => p≤2*((n/p^j)%p)).card=1 := by
+  let d:=2*M-1
+  have dpos : 0<d := by dsimp [d];omega
+  have dsucc : d+1=2*M := by dsimp [d];omega
+  have do' : d%2=1 := by dsimp [d];omega
+  have modpos : 2*M≠0 := by omega
+  obtain ⟨p,hp,big,cong⟩ := Nat.exists_prime_gt_modEq_one (max P (max 2 (max (d^2) (3*d)))) modpos
+  have pP : P<p := (le_max_left ..).trans_lt big
+  have mid := (le_max_right ..).trans_lt big
+  have odd : 2<p := (le_max_left ..).trans_lt mid
+  have top := (le_max_right ..).trans_lt mid
+  have da : d^2<p := (le_max_left ..).trans_lt top
+  have db : 3*d<p := (le_max_right ..).trans_lt top
+  have cg : d*p^v+1 ≡ d+1 [MOD 2*M] := by
+    have c := ((cong.pow v).mul_left d).add_right 1
+    simpa using c
+  have aligned : 2*M∣d*p^v+1 := by
+    apply Nat.dvd_of_mod_eq_zero
+    change (d*p^v+1)%(2*M)=(d+1)%(2*M) at cg
+    simpa [dsucc] using cg
+  obtain ⟨l,hl⟩ := aligned
+  let t:=M*l
+  have twice : 2*t=d*p^v+1 := by dsimp [t];rw [hl];ring
+  have tp : 0<t := by omega
+  let n:=t*(2*t+1)-1
+  have nn : n+1=t*(2*t+1) := by
+    dsimp [n]
+    have := Nat.mul_pos tp (show 0<2*t+1 by omega)
+    omega
+  have np : 0<n := by nlinarith only [nn,Nat.mul_pos tp tp]
+  have pvsq : p^(2*v)=(p^v)^2 := by rw [←pow_mul,Nat.mul_comm v 2]
+  have eq : 2*n=d^2*p^(2*v)+(3*d)*p^v := by
+    have hcalc : 2*n+2=d^2*(p^v)^2+(3*d)*p^v+2 := calc
+      _ = (2*t)^2+2*t := by nlinarith only [nn]
+      _ = _ := by rw [twice];ring
+    rw [pvsq]
+    exact Nat.add_right_cancel hcalc
+  have oddA : d^2%2=1 := by simp [pow_two,Nat.mul_mod,do']
+  obtain ⟨digits,carries⟩ := one_digit_many_carries hp odd vp oddA da db (by omega) eq
+  have fact : 2*n=p^v*(d^2*p^v+3*d) := by rw [eq,pvsq];ring
+  have cp : p.Coprime 2 := hp.coprime_iff_not_dvd.mpr (fun h => (not_le_of_gt odd) (Nat.le_of_dvd (by decide : 0<2) h))
+  have dn : p^v∣n := (cp.pow_left v).dvd_of_dvd_mul_left (fact ▸ dvd_mul_right _ _)
+  have valuation : n.factorization p=v := by
+    apply le_antisymm _ ((hp.pow_dvd_iff_le_factorization np.ne').mp dn)
+    by_contra! high
+    have dnext := (hp.pow_dvd_iff_le_factorization np.ne').2 (show v+1≤_ by omega)
+    have twiceD : p^(v+1)∣2*n := dvd_mul_of_dvd_right dnext 2
+    rw [fact,pow_succ] at twiceD
+    have pd := Nat.dvd_of_mul_dvd_mul_left (pow_pos hp.pos v) twiceD
+    have low : p∣d^2*p^v := dvd_mul_of_dvd_right (dvd_pow_self p vp.ne') _
+    have fail := (Nat.dvd_add_right low).mp pd
+    exact db.not_ge (Nat.le_of_dvd (by omega) fail)
+  refine ⟨p,pP,hp,t,tp,dvd_mul_right _ _,valuation,?_,?_⟩
+  · rw [Nat.centralBinom_eq_two_mul_choose,two_mul,Nat.factorization_choose' hp (Nat.lt_succ_self _)]
+    have same : ((Ico 1 (Nat.log p (n+n)+1)).filter fun j => p^j≤n%p^j+n%p^j)=
+        Icc (v+1) (2*v) := by
+      ext j
+      constructor
+      · intro h
+        have c : p^j≤2*(n%p^j) := by simpa [two_mul] using (mem_filter.mp h).2
+        exact mem_Icc.mpr ((carries j).mp c)
+      · intro h
+        have pair := mem_Icc.mp h
+        have c := (carries j).mpr pair
+        have pp := c.trans (Nat.mul_le_mul_left 2 (Nat.mod_le n (p^j)))
+        have jl := Nat.le_log_of_pow_le hp.one_lt (by simpa [two_mul] using pp : p^j≤n+n)
+        exact mem_filter.mpr ⟨mem_Ico.mpr ⟨by omega,by omega⟩,by simpa [two_mul] using c⟩
+    rw [same,Nat.card_Icc];omega
+  · have same : ((range (Nat.log p n+1)).filter fun j => p≤2*((n/p^j)%p))={v} := by
+      ext j
+      rw [mem_filter,mem_range,mem_singleton,digits j]
+      have jl := Nat.le_log_of_pow_le hp.one_lt (Nat.le_of_dvd np dn)
+      omega
+    rw [same,card_singleton]
+
+/-- Exact local comparison with the i=0 test in #90190 H4. Alignment and
+the prime range are satisfied; all the other window tests are left open. -/
+theorem local_H4_inequality_fails (k v P : ℕ) (hv : 2≤v) :
+    ∃ p>P, p.Prime ∧ k+1<p ∧ ∃ t : ℕ,
+      let n:=t*(2*t+1)-1
+      k<n ∧ (k+1).factorial^2∣n+1 ∧ padicValNat p (n-0)=v ∧
+      padicValNat p (n-0)≤n.centralBinom.factorization p ∧
+      ¬padicValNat p (n-0)≤((range (Nat.log p n+1)).filter
+        (fun r => p≤2*((n/p^r)%p))).card := by
+  let M:=(k+1).factorial^2
+  obtain ⟨p,big,prime,t,tp,mt,value,paid,one⟩ :=
+    arbitrarily_large_aligned_separation M v (max P (k+1))
+      (pow_pos (Nat.factorial_pos _) _) (by omega)
+  let n:=t*(2*t+1)-1
+  change n.factorization p=v at value
+  change n.centralBinom.factorization p=v at paid
+  change ((range (Nat.log p n+1)).filter (fun r => p≤2*((n/p^r)%p))).card=1 at one
+  have nn : n+1=t*(2*t+1) := by dsimp [n];have := Nat.mul_pos tp (by omega : 0<2*t+1);omega
+  have np : 0<n := by nlinarith only [nn,Nat.mul_pos tp tp]
+  have pn : p∣n := Nat.dvd_of_factorization_pos (by rw [value];omega)
+  have pn' := Nat.le_of_dvd np pn
+  have pk := (le_max_right P (k+1)).trans_lt big
+  refine ⟨p,(le_max_left ..).trans_lt big,prime,pk,t,by omega,?_,?_,?_,?_⟩
+  · change M∣n+1
+    rw [nn];exact dvd_mul_of_dvd_left mt _
+  · change padicValNat p (n-0)=v
+    rwa [Nat.sub_zero,←Nat.factorization_def _ prime]
+  · change padicValNat p (n-0)≤n.centralBinom.factorization p
+    rw [Nat.sub_zero,←Nat.factorization_def _ prime,value,paid]
+  · change ¬padicValNat p (n-0)≤_
+    rw [Nat.sub_zero,←Nat.factorization_def _ prime,value,one]
+    omega
+
+
+end TriangularDigitGap396
+
 end OMA.R_Erdos396_erdos_396_R3_H2_R1_H2_R1_H2_R4_H2_R3
