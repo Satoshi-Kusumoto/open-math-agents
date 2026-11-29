@@ -1,0 +1,96 @@
+{
+  "k": 3,
+  "n": 45512673283,
+  "terms": [
+    {
+      "m": 45512673280,
+      "factorization": {
+        "2": 11,
+        "5": 1,
+        "193": 1,
+        "23029": 1
+      },
+      "failing_prime_demand_supply": [
+        [
+          2,
+          11,
+          10
+        ],
+        [
+          5,
+          1,
+          0
+        ]
+      ]
+    },
+    {
+      "m": 45512673281,
+      "factorization": {
+        "31": 1,
+        "29671": 1,
+        "49481": 1
+      },
+      "failing_prime_demand_supply": []
+    },
+    {
+      "m": 45512673282,
+      "factorization": {
+        "2": 1,
+        "3": 3,
+        "41": 1,
+        "739": 1,
+        "27817": 1
+      },
+      "failing_prime_demand_supply": []
+    },
+    {
+      "m": 45512673283,
+      "factorization": {
+        "7": 2,
+        "11": 1,
+        "19": 1,
+        "29": 1,
+        "153247": 1
+      },
+      "failing_prime_demand_supply": []
+    }
+  ],
+  "required": {
+    "2": 12,
+    "5": 1,
+    "193": 1,
+    "23029": 1,
+    "31": 1,
+    "29671": 1,
+    "49481": 1,
+    "3": 3,
+    "41": 1,
+    "739": 1,
+    "27817": 1,
+    "7": 2,
+    "11": 1,
+    "19": 1,
+    "29": 1,
+    "153247": 1
+  },
+  "available": {
+    "2": 12,
+    "5": 1,
+    "193": 3,
+    "23029": 1,
+    "31": 4,
+    "29671": 1,
+    "49481": 1,
+    "3": 5,
+    "41": 2,
+    "739": 1,
+    "27817": 1,
+    "7": 4,
+    "11": 6,
+    "19": 4,
+    "29": 6,
+    "153247": 1
+  },
+  "method": "Independent trial division of four integers and integer-floor Legendre sums, separate from the search and Lean proof.",
+  "source": "https://github.com/jdehorty/erdos396/blob/af4f36726b90aa3845167eb03403bfd01b71ec8a/docs/formal_verification_rationale.md#L229-L237"
+}

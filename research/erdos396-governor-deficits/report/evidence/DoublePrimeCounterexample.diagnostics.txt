@@ -1,0 +1,2 @@
+'DoublePrime396.double_prime_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]
+Lean exit status 0

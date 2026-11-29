@@ -1,0 +1,5 @@
+'Deficit396.six_term_governors' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Deficit396.saturated_count' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Deficit396.unit_deficit_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Deficit396.second_non_governor' depends on axioms: [propext, Classical.choice, Quot.sound]
+Lean exit status 0

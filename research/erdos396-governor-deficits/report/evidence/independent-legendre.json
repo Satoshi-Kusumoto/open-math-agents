@@ -1,0 +1,120 @@
+{
+  "n": 15283895765,
+  "k": 5,
+  "method": "Trial division for each of six terms. Legendre floor sums for factorial valuations. Small central binomials independently cross-checked by direct integer division.",
+  "required": {
+    "2": 7,
+    "3": 3,
+    "5": 2,
+    "7": 2,
+    "131": 1,
+    "3307": 1,
+    "23": 1,
+    "7187": 1,
+    "92461": 1,
+    "463": 1,
+    "1579": 1,
+    "10453": 1,
+    "277": 1,
+    "769": 1,
+    "23917": 1,
+    "17": 1,
+    "2549": 1,
+    "88177": 1,
+    "79": 1,
+    "251": 1,
+    "154157": 1
+  },
+  "available": {
+    "2": 24,
+    "3": 3,
+    "5": 8,
+    "7": 8,
+    "131": 2,
+    "3307": 1,
+    "23": 1,
+    "7187": 1,
+    "92461": 1,
+    "463": 1,
+    "1579": 1,
+    "10453": 1,
+    "277": 1,
+    "769": 1,
+    "23917": 1,
+    "17": 2,
+    "2549": 1,
+    "88177": 1,
+    "79": 2,
+    "251": 3,
+    "154157": 1
+  },
+  "terms": [
+    {
+      "m": 15283895760,
+      "factorization": {
+        "2": 4,
+        "3": 2,
+        "5": 1,
+        "7": 2,
+        "131": 1,
+        "3307": 1
+      },
+      "own_central_deficits": {
+        "3": 2
+      }
+    },
+    {
+      "m": 15283895761,
+      "factorization": {
+        "23": 1,
+        "7187": 1,
+        "92461": 1
+      },
+      "own_central_deficits": {}
+    },
+    {
+      "m": 15283895762,
+      "factorization": {
+        "2": 1,
+        "463": 1,
+        "1579": 1,
+        "10453": 1
+      },
+      "own_central_deficits": {}
+    },
+    {
+      "m": 15283895763,
+      "factorization": {
+        "3": 1,
+        "277": 1,
+        "769": 1,
+        "23917": 1
+      },
+      "own_central_deficits": {
+        "3": 1
+      }
+    },
+    {
+      "m": 15283895764,
+      "factorization": {
+        "2": 2,
+        "17": 1,
+        "2549": 1,
+        "88177": 1
+      },
+      "own_central_deficits": {}
+    },
+    {
+      "m": 15283895765,
+      "factorization": {
+        "5": 1,
+        "79": 1,
+        "251": 1,
+        "154157": 1
+      },
+      "own_central_deficits": {}
+    }
+  ],
+  "whole_product_divides": true,
+  "source": "https://github.com/jdehorty/erdos396/blob/af4f36726b90aa3845167eb03403bfd01b71ec8a/docs/formal_verification_rationale.md#L229-L237"
+}
