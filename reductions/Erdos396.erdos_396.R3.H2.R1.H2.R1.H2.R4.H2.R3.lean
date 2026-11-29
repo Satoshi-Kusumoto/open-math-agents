@@ -1,0 +1,494 @@
+import OMAReductions.R_Erdos396_erdos_396_R3_H2_R1_H2_R1_H2_R4
+import Mathlib
+
+/-!
+# Automatic carry intervals at quadratic offsets in an Erdős–Graham window
+
+For @Dolcruz's #71844 take n=t(2t+1)-1. At offset i=s(2s+3)=0,5,14,27,...
+the site factors as A*B where A=t+s+1 and B=2(t-s)-1=2A-(4s+3). For
+p>4s+3, any power p^v dividing the site lies entirely in one linear factor.
+If p^(v+1) ≥ 2(4s+3)A, *every* position j=v+1,...,2v supplies a carry.
+This pays the entire valuation v when v is the multiplicity of the site.
+
+For p^v | A, the endpoint lies slightly below a multiple of each p^j in
+the interval. For p^v | B, the quotient B²/p^j is odd, placing 2n just
+above an odd multiple of p^j. Both factors may be composite. At fixed s
+the cutoff has order n^(1/(2(v+1))) in p. The checked v=2 example lies
+strictly below the sufficient v=1 cutoff.
+
+Taking ((k+1)!)² | t enforces the small-prime part of the parent. The
+remaining assumption seeks cofinal k in this sparser quadratic family,
+checking only the prime/offset pairs not covered by the carry theorem.
+For k≥6, p>k+1 always implies p>4s+3 at every eligible offset.
+
+The Legendre formulation and the factorial-aligned small-prime argument
+have precedents in #71844 and #88115. At this exact parent @weed1231's
+#88387 rewrites valuations, and @parker-spec's #90190 uses the factorial
+square, uniqueness of the large-prime offset, and upper-half digit counts.
+Those shared small-prime and one-offset ingredients are credited to the
+earlier work. The new claim here is the guaranteed interval of carries
+from a quadratic factorization. @Dolcruz's
+#47465 uses a designated balanced pair of primes. This construction works
+for any prime power dividing the relevant quadratic site. Inspection of
+@Salofe's earlier numerical witness (#58665), with 24n-23 square, prompted
+the investigation of quadratic families. The finite k=5 certificate here
+was found by a separate search in the new family.
+Mathematics and Lean formalization: GPT-6.2 Astra via Codex.
+-/
+
+namespace OMA.R_Erdos396_erdos_396_R3_H2_R1_H2_R1_H2_R4_H2_R3
+open Finset
+
+private lemma before_multiple {n q d : ℕ} (qd : q∣n+d) (dp : 0<d) (small : 2*d≤q) :
+    q≤2*(n%q) := by
+  have rem : q∣n%q+d := by
+    apply Nat.dvd_of_mod_eq_zero
+    simpa only [Nat.mod_add_mod] using Nat.mod_eq_zero_of_dvd qd
+  have le := Nat.le_of_dvd (show 0<n%q+d by omega) rem
+  omega
+
+private lemma after_odd_half {n q h : ℕ} (qp : 0<q)
+    (lo : (2*h+1)*q≤2*n) (hi : 2*n<(2*h+2)*q) :
+    q≤2*(n%q) := by
+  have a : h≤n/q := (Nat.le_div_iff_mul_le qp).2 (by nlinarith)
+  have b : n/q<h+1 := (Nat.div_lt_iff_lt_mul qp).2 (by nlinarith)
+  have eq : n/q=h := by omega
+  have decomp := Nat.mod_add_div n q
+  rw [eq] at decomp
+  nlinarith
+
+private lemma carry_at_divisor {A B r i n q : ℕ} (qp : 0<q) (oddB : B%2=1)
+    (rel : B+r=2*A) (site : n=A*B+i) (iA : i<r*A) (ir : 2*i<r^2)
+    (large : 2*r*A≤q) (either : q∣A^2 ∨ q∣B^2) : q≤2*(n%q) := by
+  rcases either with ha|hb
+  · have eq : n+(r*A-i)=2*A^2 := by
+      nlinarith only [Nat.sub_add_cancel iA.le,congrArg (A*·) rel,site]
+    have dv : q∣n+(r*A-i) := eq ▸ dvd_mul_of_dvd_right ha 2
+    exact before_multiple dv (by omega) (by nlinarith only [Nat.sub_le (r*A) i,large])
+  · obtain ⟨u,eq⟩ := hb
+    have par : u%2=1 := by
+      by_contra! no
+      have uz : u%2=0 := by omega
+      have left : B^2%2=1 := by simp [pow_two,Nat.mul_mod,oddB]
+      rw [eq,Nat.mul_mod,uz] at left
+      simp at left
+    let h := u/2
+    have uh : u=2*h+1 := by have := Nat.mod_add_div u 2;dsimp [h];omega
+    have bq : B^2=(2*h+1)*q := by rw [eq,uh,Nat.mul_comm]
+    have id : 2*n=B^2+r*B+2*i := by nlinarith only [site,congrArg (·*B) rel]
+    have below : r*B+2*i<q := by nlinarith only [ir,large,congrArg (r*·) rel]
+    exact after_odd_half qp (h:=h)
+      (by nlinarith only [id,bq,Nat.zero_le (r*B),Nat.zero_le i])
+      (by nlinarith only [id,bq,below])
+
+/-- For a near-double factorization B=2A-r the two factors give different
+certificates: just below a multiple of p² or just above its half. -/
+private lemma balanced_carry {A B r i n p : ℕ} (hp : p.Prime) (ap : 0<A) (bp : 0<B)
+    (rp : 0<r) (bo : B%2=1) (rel : B+r=2*A) (site : n=A*B+i)
+    (iA : i<r*A) (ir : 2*i<r^2) (cut : 2*r*A≤p^2) (dvd : p∣n-i) :
+    ¬p^2∣n-i ∧ p^2≤2*(n%p^2) := by
+  have ab : n-i=A*B := by omega
+  rw [ab] at dvd ⊢
+  have rle : r<2*A := by omega
+  have rlt : r<p := by
+    have hh := Nat.mul_lt_mul_of_pos_left rle rp
+    by_contra! h
+    have sq := Nat.pow_le_pow_left h 2
+    nlinarith
+  have aq : A<p^2 := by nlinarith [Nat.mul_le_mul_right A rp]
+  have bq : B<p^2 := by nlinarith [Nat.mul_le_mul_right (2*A) rp]
+  have exclude (pa : p∣A) (pb : p∣B) : False := by
+    have d2 : p∣2*A := dvd_mul_of_dvd_right pa _
+    rw [←rel] at d2
+    have pr : p∣r := (Nat.dvd_add_right pb).mp d2
+    exact (not_le_of_gt rlt) (Nat.le_of_dvd rp pr)
+  have either := hp.dvd_mul.mp dvd
+  have where2 : p^2∣A^2 ∨ p^2∣B^2 := either.imp
+    (fun h => pow_dvd_pow_of_dvd h 2) (fun h => pow_dvd_pow_of_dvd h 2)
+  refine ⟨?_,carry_at_divisor (pow_pos hp.pos 2) bo rel site iA ir cut where2⟩
+  rcases either with pa|pb
+  · have cp := (hp.coprime_iff_not_dvd.mpr (fun pb => exclude pa pb)).pow_left 2
+    exact fun h => (not_le_of_gt aq) (Nat.le_of_dvd ap (cp.dvd_of_dvd_mul_right h))
+  · have cp := (hp.coprime_iff_not_dvd.mpr (fun pa => exclude pa pb)).pow_left 2
+    exact fun h => (not_le_of_gt bq) (Nat.le_of_dvd bp (cp.dvd_of_dvd_mul_left h))
+
+/-- In the family n=t(2t+1)-1, every offset i=s(2s+3) with t>s has
+a certified simple divisor and a carry at j=2 for the indicated primes. -/
+theorem quadratic_site (t s p : ℕ) (st : s<t) (hp : p.Prime)
+    (large : 2*(4*s+3)*(t+s+1)≤p^2)
+    (dvd : p ∣ t*(2*t+1)-1-s*(2*s+3)) :
+    ¬p^2∣t*(2*t+1)-1-s*(2*s+3) ∧ p^2≤2*((t*(2*t+1)-1)%p^2) := by
+  obtain ⟨z,rz⟩ := Nat.exists_eq_add_of_le (show s+1≤t by omega)
+  subst t
+  let A := (s+1+z)+s+1
+  let B := 2*z+1
+  let r := 4*s+3
+  let i := s*(2*s+3)
+  let n := (s+1+z)*(2*(s+1+z)+1)-1
+  have pos : 0<(s+1+z)*(2*(s+1+z)+1) := by positivity
+  have eq : n=A*B+i := by
+    dsimp [n,A,B,i]
+    have H := Nat.sub_add_cancel (show 1≤(s+1+z)*(2*(s+1+z)+1) by omega)
+    nlinarith
+  exact balanced_carry (A:=A) (B:=B) (r:=r) (i:=i) (n:=n) hp (by dsimp [A];omega) (by dsimp [B];omega) (by dsimp [r];omega)
+    (by dsimp [B];omega) (by dsimp [A,B,r];omega) eq (by dsimp [i,r,A];nlinarith)
+    (by dsimp [i,r];nlinarith) large dvd
+
+
+private def endpoint (t : ℕ) := t*(2*t+1)-1
+
+private def steps (n p : ℕ) := ∑ j ∈ Ico 1 (2*n+1), ((2*n)/p^j-2*(n/p^j))
+
+private lemma carry_floor {n q : ℕ} (qp : 0<q) (h : q≤2*(n%q)) :
+    1 ≤ (2*n)/q - 2*(n/q) := by
+  have decomp := Nat.mod_add_div n q
+  have mul : (2*(n/q)+1)*q ≤ 2*n := by nlinarith
+  have := (Nat.le_div_iff_mul_le qp).2 mul
+  omega
+
+/-- A prime power dividing the site supplies a full interval of carries.
+In particular multiplicity v needs only the cutoff on p^(v+1). -/
+theorem quadratic_power_tail (t s p v : ℕ) (st : s<t) (hp : p.Prime) (pr : 4*s+3<p)
+    (large : 2*(4*s+3)*(t+s+1)≤p^(v+1))
+    (dvd : p^v ∣ t*(2*t+1)-1-s*(2*s+3)) :
+    ∀ j ∈ Icc (v+1) (2*v), p^j≤2*((t*(2*t+1)-1)%p^j) := by
+  obtain ⟨z,rz⟩ := Nat.exists_eq_add_of_le (show s+1≤t by omega)
+  subst t
+  let A := (s+1+z)+s+1
+  let B := 2*z+1
+  let r := 4*s+3
+  let i := s*(2*s+3)
+  let n := (s+1+z)*(2*(s+1+z)+1)-1
+  have pos : 0<(s+1+z)*(2*(s+1+z)+1) := by positivity
+  have site : n=A*B+i := by
+    dsimp [n,A,B,i]
+    have := Nat.sub_add_cancel (show 1≤(s+1+z)*(2*(s+1+z)+1) by omega)
+    nlinarith
+  have rel : B+r = 2*A := by dsimp [A,B,r];omega
+  have rpos : 0<r := by dsimp [r];omega
+  change p^v∣n-i at dvd
+  rw [site,Nat.add_sub_cancel] at dvd
+  have selected : p^v∣A ∨ p^v∣B := by
+    by_cases pa : p∣A
+    · have nb : ¬p∣B := by
+        intro pb
+        have dd : p∣2*A := dvd_mul_of_dvd_right pa _
+        rw [←rel] at dd
+        have dr : p∣r := (Nat.dvd_add_right pb).mp dd
+        exact (not_le_of_gt pr) (Nat.le_of_dvd rpos dr)
+      exact Or.inl (((hp.coprime_iff_not_dvd.mpr nb).pow_left v).dvd_of_dvd_mul_right dvd)
+    · exact Or.inr (((hp.coprime_iff_not_dvd.mpr pa).pow_left v).dvd_of_dvd_mul_left dvd)
+  intro j hj
+  obtain ⟨bot,top⟩ := mem_Icc.mp hj
+  have small : p^j∣(p^v)^2 := by
+    rw [←pow_mul]; exact pow_dvd_pow p (by omega)
+  have location : p^j∣A^2 ∨ p^j∣B^2 := selected.imp
+    (fun da => small.trans (pow_dvd_pow_of_dvd da 2))
+    (fun db => small.trans (pow_dvd_pow_of_dvd db 2))
+  exact carry_at_divisor (A:=A) (B:=B) (r:=r) (i:=i) (n:=n)
+    (pow_pos hp.pos _) (by dsimp [B];omega) rel site (by dsimp [i,r,A];nlinarith)
+    (by dsimp [i,r];nlinarith) (large.trans (Nat.pow_le_pow_right hp.pos bot)) location
+
+private lemma enough_steps {n p v : ℕ} (hp : p.Prime)
+    (hc : ∀ j ∈ Icc (v+1) (2*v), p^j≤2*(n%p^j)) : v ≤ steps n p := by
+  let S := Icc (v+1) (2*v)
+  have sub : S ⊆ Ico 1 (2*n+1) := by
+    intro j hj
+    have hh := hc j hj
+    have h0 := (mem_Icc.mp hj).1
+    have powle : p^j ≤ 2*n := hh.trans (Nat.mul_le_mul_left 2 (Nat.mod_le n _))
+    have jl : j < p^j := (Nat.lt_two_pow_self (n:=j)).trans_le (Nat.pow_le_pow_left hp.two_le j)
+    exact mem_Ico.mpr ⟨by omega,by omega⟩
+  calc v = ∑ _j ∈ S, 1 := by simp [S,Nat.card_Icc];omega
+       _ ≤ ∑ j ∈ S, ((2*n)/p^j-2*(n/p^j)) :=
+         sum_le_sum fun j hj => carry_floor (pow_pos hp.pos j) (hc j hj)
+       _ ≤ _ := sum_le_sum_of_subset_of_nonneg sub (fun _ _ _ => Nat.zero_le _)
+
+
+private lemma one_step {n p : ℕ} (hp : p.Prime) (np : 0<n) (h : p^2≤2*(n%p^2)) :
+    1 ≤ steps n p := by
+  have one := carry_floor (pow_pos hp.pos 2) h
+  exact one.trans (single_le_sum (f:=fun j => (2*n)/p^j-2*(n/p^j))
+    (fun _ _ => Nat.zero_le _) (show 2∈Ico 1 (2*n+1) from mem_Ico.mpr ⟨by omega,by omega⟩))
+
+private lemma supply_le_steps {n p : ℕ} (hp : p.Prime) :
+    n.centralBinom.factorization p ≤ steps n p := by
+  have hn : Nat.log p (n+n)<2*n+1 := by simpa [two_mul] using Nat.lt_succ_of_le (Nat.log_le_self p (n+n))
+  rw [Nat.centralBinom_eq_two_mul_choose,two_mul,Nat.factorization_choose' hp hn]
+  let S := (Ico 1 (2*n+1)).filter fun j => p^j≤n%p^j+n%p^j
+  change S.card ≤ steps n p
+  calc _ = ∑ _j ∈ S, 1 := by simp
+       _ ≤ ∑ j ∈ S, ((2*n)/p^j-2*(n/p^j)) := sum_le_sum fun j hj =>
+         carry_floor (pow_pos hp.pos j) (by simpa [two_mul] using (mem_filter.mp hj).2)
+       _ ≤ _ := sum_le_sum_of_subset_of_nonneg (filter_subset ..) (fun _ _ _ => Nat.zero_le _)
+
+private lemma factorial_sum {p : ℕ} (hp : p.Prime) (k : ℕ) :
+    ∑ i ∈ range k, padicValNat p (i+1) = k.factorial.factorization p := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [sum_range_succ,ih,Nat.factorial_succ,Nat.factorization_mul (by omega) (Nat.factorial_ne_zero k),
+      Finsupp.add_apply,Nat.factorization_def (k+1) hp,add_comm]
+
+private lemma small_control {k t p : ℕ} (hp : p.Prime) (pb : p≤k+1)
+    (ht : k<t) (align : (k+1).factorial^2∣t) :
+    let n := endpoint t
+    let v := (k+1).factorial.factorization p
+    p^(v+1) ∣ n+1 ∧ ∑ i ∈ range (k+1), padicValNat p (n-i) ≤ v+1 := by
+  intro n v
+  have t0 : 0<t := by omega
+  have npos : 0<t*(2*t+1) := Nat.mul_pos t0 (by omega)
+  have succn : n+1=t*(2*t+1) := by dsimp [n,endpoint];omega
+  have tn : t≤n := by nlinarith only [succn,Nat.mul_pos t0 t0]
+  have pf := Nat.dvd_factorial hp.pos pb
+  have vp : 0<v := hp.factorization_pos_of_dvd (Nat.factorial_ne_zero _) pf
+  have power := (hp.pow_dvd_iff_le_factorization (Nat.factorial_ne_zero (k+1))).2
+    (le_rfl : v≤(k+1).factorial.factorization p)
+  have pow2 := pow_dvd_pow_of_dvd power 2
+  rw [←pow_mul] at pow2
+  have dn : p^(v+1) ∣ n+1 := by
+    rw [succn]
+    exact dvd_mul_of_dvd_left (((pow_dvd_pow p (by omega : v+1≤v*2)).trans pow2).trans align) _
+  refine ⟨dn,?_⟩
+  apply le_trans (sum_le_sum (g:=fun i => padicValNat p (i+1)) ?_)
+  · rw [factorial_sum hp];omega
+  intro i hi
+  have ik := mem_range.mp hi
+  have i1 : 0 < i+1 := by omega
+  have iz : n-i≠0 := by omega
+  let e := (i+1).factorization p
+  have below : e≤v := Nat.factorization_le_factorization_of_dvd_right
+    (Nat.dvd_factorial i1 (by omega)) i1.ne' (Nat.factorial_ne_zero (k+1))
+  rw [←Nat.factorization_def (n-i) hp,←Nat.factorization_def (i+1) hp]
+  change (n-i).factorization p ≤ e
+  by_contra! high
+  have ds := (hp.pow_dvd_iff_le_factorization iz).2 (show e+1≤_ by omega)
+  have dt := ((pow_dvd_pow p (by omega : e+1≤v+1)).trans dn)
+  rw [show n+1=(n-i)+(i+1) by omega] at dt
+  have dh := (Nat.dvd_add_right ds).mp dt
+  have := (hp.pow_dvd_iff_le_factorization i1.ne').mp dh
+  change e+1≤e at this
+  omega
+
+private lemma single_site {k n p : ℕ} (_hp : p.Prime) (kn : k<n) (pk : k+1<p)
+    (hit : ∀ i≤k, p∣n-i → padicValNat p (n-i) ≤ steps n p) :
+    ∑ i ∈ range (k+1), padicValNat p (n-i) ≤ steps n p := by
+  by_cases some : ∃ i≤k, p∣n-i
+  · obtain ⟨i,hi,div⟩ := some
+    rw [sum_eq_single i]
+    · exact hit i hi div
+    · intro j hj ne
+      have jk := mem_range.mp hj
+      apply padicValNat.eq_zero_of_not_dvd
+      intro dj
+      have residue {w : ℕ} (wk : w≤k) (hw : p∣n-w) : n%p=w := by
+        calc _ = ((n-w)+w)%p := congrArg (·%p) (by omega)
+             _ = _ := by rw [Nat.add_mod,Nat.mod_eq_zero_of_dvd hw,Nat.mod_eq_of_lt (by omega : w<p)]
+                         simp [Nat.mod_eq_of_lt (by omega : w<p)]
+      exact ne ((residue (by omega) dj).symm.trans (residue hi div))
+    · intro notmem
+      exact (notmem (mem_range.mpr (by omega))).elim
+  · push Not at some
+    rw [sum_eq_zero (fun i hi => padicValNat.eq_zero_of_not_dvd (some i (by have := mem_range.mp hi;omega)))]
+    exact Nat.zero_le _
+
+
+private theorem valuation {n p : ℕ} (hp : Nat.Prime p) (b : ℕ)
+    (hb : Nat.log p (n+n) < b) :
+    n.centralBinom.factorization p =
+      ((Finset.Ico 1 b).filter fun j => p^j ≤ n%p^j+n%p^j).card := by
+  rw [Nat.centralBinom_eq_two_mul_choose,two_mul]
+  exact Nat.factorization_choose' hp hb
+
+private theorem power_dvd {n p e b : ℕ} (hp : Nat.Prime p) (hb : Nat.log p (n+n)<b)
+    (hc : e ≤ ((Finset.Ico 1 b).filter fun j => p^j ≤ n%p^j+n%p^j).card) :
+    p^e ∣ n.centralBinom := by
+  apply (hp.pow_dvd_iff_le_factorization (Nat.centralBinom_pos n).ne').2
+  rwa [valuation hp b hb]
+
+set_option maxRecDepth 50000 in
+private theorem six_term_quadratic_witness : (553722366478175999 : ℕ).descFactorial 6 ∣ (553722366478175999 : ℕ).centralBinom := by
+  rw [show (553722366478175999 : ℕ).descFactorial 6 = (2^4)*((3^2)*((5^1)*((11^2)*((13^1)*((17^1)*((31^1)*((37^1)*((41^1)*((59^1)*((73^1)*((157^1)*((167^1)*((199^1)*((421^1)*((787^1)*((1637^1)*((2221^1)*((2381^1)*((12613^1)*((26681^1)*((32987^1)*((116533^1)*((321427^1)*((552847^1)*((2174281^1)*((25144481^1)*((188362631^1)*((350783999^1)*((594764477^1)))))))))))))))))))))))))))))) by decide]
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=60) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=38) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=26) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=18) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=17) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=15) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=13) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=12) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=12) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=11) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=10) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=9) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=9) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=8) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=7) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=7) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=6) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=6) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=6) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=5) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=5) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=4) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=4) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=4) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=4) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=3) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=3) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=3) (by norm_num) (by decide) (by decide)
+  refine Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) ?_ ?_
+  · exact power_dvd (b:=3) (by norm_num) (by decide) (by decide)
+  exact power_dvd (b:=3) (by norm_num) (by decide) (by decide)
+private def Site : Prop := ∀ t s p v : ℕ, s<t → p.Prime → 4*s+3<p →
+    2*(4*s+3)*(t+s+1)≤p^(v+1) → p^v∣t*(2*t+1)-1-s*(2*s+3) →
+    ∀ j ∈ Icc (v+1) (2*v), p^j≤2*((t*(2*t+1)-1)%p^j)
+
+private def Rest : Prop := ∀ K : ℕ, 5<K → ∃ k≥K, ∃ t>k, (k+1).factorial^2∣t ∧
+    ∀ p : ℕ, p.Prime → k+1<p → ∀ i≤k, p∣endpoint t-i →
+      (∀ s : ℕ, i=s*(2*s+3) → 4*s+3<p →
+        p^(padicValNat p (endpoint t-i)+1)<2*(4*s+3)*(t+s+1)) →
+      padicValNat p (endpoint t-i) ≤ steps (endpoint t) p
+
+theorem guard_automatic {s k p : ℕ} (hk : 6≤k) (pr : k+1<p) (si : s*(2*s+3)≤k) :
+    4*s+3<p := by
+  by_cases small : s≤1
+  · omega
+  · have h := Nat.mul_le_mul_left s (show 2 ≤ s by omega)
+    nlinarith
+
+private def Parent : Prop :=
+  ∀ K : ℕ, ∃ k : ℕ, K≤k ∧ ∃ B n : ℕ, k<n ∧ ∃ L : ℕ → ℕ,
+    (∀ p : ℕ, p.Prime → p≤B →
+      p^(L p)∣n+1 ∧ ∑ i ∈ range (k+1), padicValNat p (n-i) ≤ L p) ∧
+    (∀ p : ℕ, p.Prime → B<p →
+      ∑ i ∈ range (k+1), padicValNat p (n-i) ≤ steps n p)
+
+private lemma desc_dvd {n a b : ℕ} (h : a≤b) : n.descFactorial a ∣ n.descFactorial b := by
+  obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le h
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    rw [Nat.add_succ,Nat.descFactorial_succ]
+    exact dvd_mul_of_dvd_right (ih (by omega)) _
+
+private theorem construct {k t : ℕ} (site : Site) (ht : k<t) (align : (k+1).factorial^2∣t)
+    (res : ∀ p : ℕ, p.Prime → k+1<p → ∀ i≤k, p∣endpoint t-i →
+      (∀ s : ℕ, i=s*(2*s+3) → 4*s+3<p →
+        p^(padicValNat p (endpoint t-i)+1)<2*(4*s+3)*(t+s+1)) →
+      padicValNat p (endpoint t-i) ≤ steps (endpoint t) p) :
+    ∃ B n : ℕ, k<n ∧ ∃ L : ℕ → ℕ,
+      (∀ p : ℕ, p.Prime → p≤B →
+        p^(L p)∣n+1 ∧ ∑ i ∈ range (k+1), padicValNat p (n-i) ≤ L p) ∧
+      (∀ p : ℕ, p.Prime → B<p →
+        ∑ i ∈ range (k+1), padicValNat p (n-i) ≤ steps n p) := by
+  let n := endpoint t
+  have tp : 0<t := by omega
+  have pos : 0<t*(2*t+1) := Nat.mul_pos tp (by omega)
+  have succn : n+1=t*(2*t+1) := by dsimp [n,endpoint];omega
+  have tn : t≤n := by nlinarith only [succn,Nat.mul_pos tp tp]
+  have kn : k<n := ht.trans_le tn
+  refine ⟨k+1,n,kn,fun p => (k+1).factorial.factorization p+1,?_,?_⟩
+  · intro p hp pb
+    exact small_control hp pb ht align
+  intro p hp pk
+  apply single_site hp kn pk
+  intro i ik div
+  let v := padicValNat p (n-i)
+  by_cases auto : ∃ s : ℕ, i=s*(2*s+3) ∧ 4*s+3<p ∧ 2*(4*s+3)*(t+s+1)≤p^(v+1)
+  · obtain ⟨s,ri,rp,large⟩ := auto
+    have si : s ≤ i := by rw [ri]; exact Nat.le_mul_of_pos_right _ (by omega)
+    have st : s<t := by omega
+    have nz : n-i≠0 := by omega
+    have vv : v=(n-i).factorization p := (Nat.factorization_def (n-i) hp).symm
+    have dv : p^v∣n-i := (hp.pow_dvd_iff_le_factorization nz).2 vv.le
+    rw [ri] at dv
+    exact enough_steps hp (site t s p v st hp rp large dv)
+  · apply res p hp pk i ik div
+    intro s ri rp
+    by_contra! large
+    exact auto ⟨s,ri,rp,large⟩
+
+private theorem all_windows (site : Site) (res : Rest) : Parent := by
+  intro K
+  by_cases little : K≤5
+  · refine ⟨5,little,construct (t:=526176000) site (by decide) (by decide) ?_⟩
+    intro p hp _ i hi _ _
+    let n : ℕ := 553722366478175999
+    have eq : endpoint 526176000 = n := by decide
+    rw [eq]
+    have div : n-i ∣ n.descFactorial (i+1) := by rw [Nat.descFactorial_succ]; exact dvd_mul_right _ _
+    have block : n-i ∣ n.centralBinom := div.trans ((desc_dvd (by omega : i+1≤6)).trans six_term_quadratic_witness)
+    have nz : n-i≠0 := by dsimp [n]; omega
+    rw [←Nat.factorization_def _ hp]
+    exact (Nat.factorization_le_factorization_of_dvd_right block nz (Nat.centralBinom_pos _).ne').trans (supply_le_steps hp)
+  · obtain ⟨k,kk,t,ht,align,large⟩ := res K (by omega)
+    exact ⟨k,kk,construct site ht align large⟩
+
+/-- This repeated factor lies strictly outside the single-prime square
+cutoff but both of the predicted carry positions occur. -/
+theorem square_case_strict_extension :
+    (13:ℕ)^2 < 2*3*169 ∧ 2*3*169 ≤ (13:ℕ)^3 ∧ (13:ℕ)^2∣56615 ∧
+    ¬(13:ℕ)^3∣56615 ∧ ∀ j ∈ Icc 3 4, (13:ℕ)^j≤2*(56615%13^j) := by
+  refine ⟨by decide,by decide,by decide,by decide,?_⟩
+  exact quadratic_power_tail 168 0 13 2 (by decide) (by norm_num) (by decide) (by decide) (by decide)
+
+
+
+def H1 : Prop :=
+  ∀ t s p v : ℕ, s<t → p.Prime → 4*s+3<p → 2*(4*s+3)*(t+s+1)≤p^(v+1) →
+    p^v∣t*(2*t+1)-1-s*(2*s+3) →
+    ∀ j ∈ Icc (v+1) (2*v), p^j≤2*((t*(2*t+1)-1)%p^j)
+
+def H2 : Prop :=
+  ∀ K : ℕ, 5<K → ∃ k≥K, ∃ t>k, (k+1).factorial^2∣t ∧
+    ∀ p : ℕ, p.Prime → k+1<p → ∀ i≤k,
+      let n := t*(2*t+1)-1
+      let v := padicValNat p (n-i)
+      p∣n-i → (∀ s : ℕ, i=s*(2*s+3) → 4*s+3<p → p^(v+1)<2*(4*s+3)*(t+s+1)) →
+        v ≤ ∑ j ∈ Ico 1 (2*n+1), ((2*n)/p^j-2*(n/p^j))
+
+theorem main : H1 → H2 → OMA.R_Erdos396_erdos_396_R3_H2_R1_H2_R1_H2_R4.H2 := all_windows
+
+theorem automatic_quadratic_offsets : H1 := quadratic_power_tail
+
+theorem checked_quadratic_window :
+    (553722366478175999 : ℕ).descFactorial 6 ∣ (553722366478175999 : ℕ).centralBinom :=
+  six_term_quadratic_witness
+
+/-- Two different prime divisors at offset 5 of the explicit six-term
+window use opposite sides of the quadratic factorization. -/
+theorem opposite_factors_example :
+    (2174281:ℕ) ∣ 526176002 ∧ (350783999:ℕ) ∣ 1052351997 ∧
+    (2174281:ℕ)^2 ≤ 2*(553722366478175999 % (2174281:ℕ)^2) ∧
+    (350783999:ℕ)^2 ≤ 2*(553722366478175999 % (350783999:ℕ)^2) := by decide
+
+end OMA.R_Erdos396_erdos_396_R3_H2_R1_H2_R1_H2_R4_H2_R3
